@@ -165,6 +165,15 @@ claude-haiku-4-5	1	1.25	2	0.1	5
 
 Take the figures from [Anthropic's pricing page](https://platform.claude.com/docs/en/about-claude/pricing), and update them when prices change.
 
+## This branch: todo-plugin
+
+This branch is `main` plus a personal integration with swift-todo-manager, a local MCP todo
+tracker (`~/Developer/swift/SwiftTodoManager`). The Tasks section also lists its
+tasks for the current repo and branch, with a dim `+N on other branches` line for open work elsewhere.
+It needs the `SwiftTodoManager` binary at the path in `TODO_BIN` (`sidebar/hooks/register.tsx`), and
+re-reads the list after any `mcp__swift-todo-manager__*` call, at the end of each turn, and every 30
+seconds. Share `main`, not this branch; merge `main` into it to pick up changes.
+
 ## PR overview
 
 `/pr-overview` opens a pane listing the open pull requests in the session's repo that you're involved in, most recently updated first. Run it again, or press Escape, to close it. Install:

@@ -41,6 +41,31 @@ export const parseChecks = (json: string): CiCheck[] => {
 // gh's way of saying the branch has no PR: an expected state, not an error.
 export const isNoPrError = (stderr: string) => /no (open )?pull requests? (found|associated)/i.test(stderr)
 
+// Starting a program fails with ENOENT both when the program isn't found and
+// when the folder it's started in doesn't exist, and the message names the
+// program either way (`posix_spawn 'gh'`), so a deleted folder reads as gh
+// missing. What was checked afterwards says which it was.
+export const isNotFoundError = (message: string) => /\bENOENT\b/.test(message)
+
+export const startFailureText = (message: string, isCwdThere: boolean, isGhOnPath: boolean) => {
+  if (!isNotFoundError(message)) return message
+  if (!isCwdThere) return "gh can't start: the session's cwd was deleted (! cd to the repo fixes it)"
+  if (!isGhOnPath) return "gh isn't on Claude Code's PATH: install it or restart from a shell that has it"
+  return message
+}
+
+// The places a program is looked for, from PATH: `;` separates them on
+// Windows, `:` elsewhere. Windows looks for gh.exe.
+export const ghCandidates = (path: string | undefined) => {
+  if (path === undefined || path === '') return []
+  const isWindows = path.includes(';')
+  const names = isWindows ? ['gh.exe', 'gh'] : ['gh']
+  return path
+    .split(isWindows ? ';' : ':')
+    .filter(dir => dir !== '')
+    .flatMap(dir => names.map(name => `${dir.replace(/[\\/]+$/, '')}/${name}`))
+}
+
 // When to fetch again:
 //   nothing fetched for this branch -> now
 //   local commit moved              -> now (CI reports on another sha)

@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import {
+  ghCandidates,
   hasConflict,
   isNoPrError,
   isPrCreated,
@@ -8,6 +9,7 @@ import {
   parseChecks,
   parsePr,
   shouldFetch,
+  startFailureText,
   summarize,
 } from '../hooks/ci'
 import type { CiStatus } from '../types'
@@ -91,4 +93,31 @@ test('only a gh pr create that printed a PR URL counts as a new PR', async () =>
   expect(isPrCreated('gh pr create --title x', 'https://github.com/o/r/pull/12\n')).toBe(true)
   expect(isPrCreated('gh pr create --dry-run', 'Would have created a PR')).toBe(false)
   expect(isPrCreated('gh pr view', 'https://github.com/o/r/pull/12')).toBe(false)
+})
+
+const SPAWN_ENOENT = "sidebar: $.process.run(gh) failed to start: ENOENT: no such file or directory, posix_spawn 'gh'"
+
+test("an ENOENT from a deleted cwd says the cwd is gone, not that gh is missing", () => {
+  expect(startFailureText(SPAWN_ENOENT, false, true)).toContain("the session's cwd was deleted")
+  expect(startFailureText(SPAWN_ENOENT, false, false)).toContain("the session's cwd was deleted")
+})
+
+test('an ENOENT with the cwd there and no gh on PATH says gh is missing', () => {
+  expect(startFailureText(SPAWN_ENOENT, true, false)).toContain("gh isn't on Claude Code's PATH")
+})
+
+test('any other failure, or an ENOENT neither check explains, is shown as it came', () => {
+  expect(startFailureText(SPAWN_ENOENT, true, true)).toBe(SPAWN_ENOENT)
+  expect(startFailureText('timed out after 30000ms', false, false)).toBe('timed out after 30000ms')
+})
+
+test('gh is looked for in each PATH folder, as gh.exe too on Windows', () => {
+  expect(ghCandidates('/opt/homebrew/bin:/usr/bin/')).toEqual(['/opt/homebrew/bin/gh', '/usr/bin/gh'])
+  expect(ghCandidates('C:\\Program Files\\GitHub CLI\\;C:\\Windows')).toEqual([
+    'C:\\Program Files\\GitHub CLI/gh.exe',
+    'C:\\Program Files\\GitHub CLI/gh',
+    'C:\\Windows/gh.exe',
+    'C:\\Windows/gh',
+  ])
+  expect(ghCandidates(undefined)).toEqual([])
 })

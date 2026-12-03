@@ -18,6 +18,11 @@ Notable changes to the plugins in this marketplace, newest first. Each plugin ha
 
 ## sidebar
 
+### 0.6.3 (2026-12-03)
+
+- When gh can't start, the CI section says why. A command that deletes the folder the shell is in makes gh fail with `ENOENT … posix_spawn 'gh'`, which reads as gh missing. It now says the session's cwd was deleted, and `! cd` back to the repo fixes it. When gh really isn't on Claude Code's PATH, it says that instead.
+- The CI error line wraps instead of being cut off at the pane's edge.
+
 ### 0.6.2 (2026-10-21)
 
 - Changing **Billing discount (%)** or **GBP rate (£)** in `/config` shows at once in an installed copy too. The change's owner is named with its marketplace (`sidebar@pt-mods`), and only the bare name was recognised. `/gbp` uses the same check.

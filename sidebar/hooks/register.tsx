@@ -3,13 +3,16 @@ import type { EngineInterface, Register, SessionMeasureInput, SessionUsage } fro
 
 import type { CiCheck, CiStatus, RateWindow, TaskLine, Usage, Workspace } from '../types'
 import {
+  ghCandidates,
   hasConflict,
   isNoPrError,
+  isNotFoundError,
   isPrCreated,
   notableChecks,
   parseChecks,
   parsePr,
   shouldFetch,
+  startFailureText,
   summarize,
 } from './ci'
 import { FEED_DIR, parseFeed, resolveCache } from './feed'
@@ -241,6 +244,29 @@ const refreshFeed = async ($: EngineInterface) => {
 const gh = ($: EngineInterface, cwd: string, args: string[]) =>
   $.process.run(['gh', ...args], { cwd, timeoutMs: 30_000 })
 
+const exists = async ($: EngineInterface, path: string, kind: 'file' | 'dir') => {
+  try {
+    return (await $.fs.stat(path)).kind === kind
+  } catch {
+    return false
+  }
+}
+
+// gh failed to start: check whether the folder or gh itself is missing, so the
+// CI section says which (see startFailureText). Only on a failure, never per fetch.
+const explainStartFailure = async ($: EngineInterface, message: string, cwd: string) => {
+  if (!isNotFoundError(message)) return message
+  const isCwdThere = await exists($, cwd, 'dir')
+  let isGhOnPath = false
+  for (const candidate of ghCandidates(await $.env.get('PATH'))) {
+    if (await exists($, candidate, 'file')) {
+      isGhOnPath = true
+      break
+    }
+  }
+  return startFailureText(message, isCwdThere, isGhOnPath)
+}
+
 // Fetches the branch's PR and checks with gh. `force` skips the refresh
 // policy (a manual refresh, a PR just created); otherwise shouldFetch decides.
 const refreshCi = async ($: EngineInterface, force: boolean): Promise<CiStatus | null> => {
@@ -281,7 +307,7 @@ const refreshCi = async ($: EngineInterface, force: boolean): Promise<CiStatus |
     }
     return status
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err)
+    const message = await explainStartFailure($, err instanceof Error ? err.message : String(err), ws.cwd)
     await update($, ci, old => (old === null || old === undefined ? null : { ...old, error: message }))
     return prev
   } finally {
@@ -710,7 +736,7 @@ export const register: Register = (on, options) => {
           {pr.mergeable === 'UNKNOWN' && <Text dimColor>◔ checking for merge conflicts</Text>}
           {notableChecks(ciStatus.checks).map(checkRow)}
           {ciStatus.error !== undefined && (
-            <Text color="red" wrap="truncate-end">! {ciStatus.error}</Text>
+            <Text color="red" wrap="wrap">! {ciStatus.error}</Text>
           )}
           <Text dimColor>
             {isFetching ? 'refreshing…' : `checked ${fmtDuration(at - ciStatus.fetchedAt)} ago`}

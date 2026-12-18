@@ -63,7 +63,21 @@ To see costs in pounds as well as dollars, open `/config` and switch on **GBP ra
 
 The rate is the European Central Bank's daily reference rate, fetched from [Frankfurter](https://frankfurter.dev) (free, no key) and shared by every session. The ECB publishes it once a working day, at about 3pm UK time. The saved rate is fetched again once it's 6 hours old, so that's at most 4 small requests a day, and each session checks hourly, so one left open all day picks up the new rate. The Cost section shows the rate in use and its date: `£ rate: 0.7549 (ECB, 13th Oct)`. If the fetch fails, the last rate fetched is kept and it's tried again an hour later, once for all sessions; with no rate saved, no £ figure is shown. Nothing is fetched while the setting is off.
 
-Commands: `/sidebar` shows or hides the pane (its close mark ignores clicks, so a stray one can't close it), `/gbp` switches [£](#pounds-) on or off, `/ci-refresh` fetches CI now, `/open-pr` opens the PR in your browser (`open` on macOS, `xdg-open` on Linux, `rundll32 url.dll,FileProtocolHandler` on Windows).
+Commands: `/sidebar` shows or hides the pane (its close mark ignores clicks, so a stray one can't close it), `/gbp` switches [£](#pounds-) on or off, `/ci-refresh` fetches CI now, `/open-pr` opens the PR in your browser (`open` on macOS, `xdg-open` on Linux, `rundll32 url.dll,FileProtocolHandler` on Windows), `/pr-threads` shows the [PR's conversation](#pr-conversation).
+
+### PR conversation
+
+On a busy PR, GitHub's conversation tab hides the real discussion between deployment events and bot comments, behind "Load more" links. `/pr-threads` (or `ctrl+x c` with the [chord bound](#keys-for-ci)) fetches the PR's review threads and top-level comments with one `gh api graphql` call and shows them in the whole window:
+
+- open review threads first, in full, with their file and line and every reply
+- resolved threads as one line each; `e` expands them
+- top-level comments from people. Bot accounts and comments that start with an HTML marker (`<!-- draft-loop -->`, `<!-- pr-ready:... -->`: tooling posting under your account) are left out, and the header counts them. Deployment events aren't comments, so they never show.
+
+`r` refreshes, `o` opens the PR, each thread and comment has an **open** button, and Escape or `q` closes the view.
+
+The CI section's **conversation** button puts `/pr-threads` in the prompt rather than opening the view: clicking the sidebar hands it the keyboard, and Claude Code only gives a pane the whole window when the prompt has the keyboard, so opened from the click it would dock as a tab beside the sidebar. Press Escape (back to the prompt), then Enter.
+
+It shows the branch's PR by default; `/pr-threads 123` shows #123 in this repo, and `/pr-threads owner/repo#123` or a PR URL shows one anywhere. It fetches the first 100 review threads and the newest 100 top-level comments, and says when there are more. A comment over 40 lines is cut, with the rest a press away on GitHub.
 
 ## Optional extras
 
@@ -127,11 +141,17 @@ Claude Code can't bind function keys, but it can bind chords to the CI commands.
   "bindings": [
     {
       "context": "Chat",
-      "bindings": { "ctrl+x r": "command:ci-refresh", "ctrl+x o": "command:open-pr" }
+      "bindings": {
+        "ctrl+x r": "command:ci-refresh",
+        "ctrl+x o": "command:open-pr",
+        "ctrl+x c": "command:pr-threads"
+      }
     }
   ]
 }
 ```
+
+The CI section lists them, one to a line: `[Ctrl]+x r - refresh`, `[Ctrl]+x o - open PR`, `[Ctrl]+x c - conversation`.
 
 To use F5 / F6 anyway, have your terminal send those chords: in Ghostty, `keybind = f5=text:\x18r` and `keybind = f6=text:\x18o`; in macOS Terminal, Settings > Profiles > Keyboard, Send Text `\030r` and `\030o`.
 

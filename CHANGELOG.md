@@ -18,6 +18,12 @@ Notable changes to the plugins in this marketplace, newest first. Each plugin ha
 
 ## sidebar
 
+### 0.7.0 (2026-12-17)
+
+- `/pr-threads` (bind `ctrl+x c` to `command:pr-threads`) opens the PR's conversation in the whole window: open review threads in full, resolved ones as one line each (`e` expands them), then top-level comments from people. Bot accounts and comments that start with an HTML marker (`<!-- draft-loop -->` and the like, posted by tooling under your account) are left out and counted, and deployment events never show. `r` refreshes, `o` opens the PR, each thread and comment has an **open** button, and Escape or `q` closes the view. `/pr-threads 123`, `owner/repo#123` or a PR URL shows another PR.
+- The CI section's **conversation** button puts `/pr-threads` in the prompt (Escape, then Enter): opened from a click in the sidebar, the view could only dock as a tab.
+- The CI section lists its key chords one to a line, spelled `[Ctrl]+x r - refresh` rather than `^X r refresh`.
+
 ### 0.6.3 (2026-12-03)
 
 - When gh can't start, the CI section says why. A command that deletes the folder the shell is in makes gh fail with `ENOENT … posix_spawn 'gh'`, which reads as gh missing. It now says the session's cwd was deleted, and `! cd` back to the repo fixes it. When gh really isn't on Claude Code's PATH, it says that instead.

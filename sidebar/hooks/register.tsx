@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, SessionMeasureInput, SessionUsage } from 'claude-code'
 
-import type { CiCheck, CiStatus, RateWindow, TaskLine, Usage, Workspace } from '../types'
+import type { CiCheck, CiStatus, PrNote, PrRef, PrThread, RateWindow, TaskLine, Usage, Workspace } from '../types'
 import {
   ghCandidates,
   hasConflict,
@@ -29,6 +29,17 @@ import {
   taskColor,
   taskIcon,
 } from './tasks'
+import {
+  clipLines,
+  firstLine,
+  fmtAgo,
+  graphqlError,
+  parseConversation,
+  parseTarget,
+  refFromUrl,
+  threadPlace,
+  threadsArgs,
+} from './threads'
 
 // A session sidebar: Model, Session, Workspace, CI and Tasks sections in a
 // pane docked beside the fullscreen transcript. See README.md for what each
@@ -57,6 +68,17 @@ const feed = atom({ plugin: 'sidebar', key: 'feed' } as const, null)
 const discountChange = atom({ plugin: 'sidebar', key: 'discountChange' } as const, null)
 const gbpRate = atom({ plugin: 'sidebar', key: 'gbpRate' } as const, null)
 const gbpChange = atom({ plugin: 'sidebar', key: 'gbpChange' } as const, null)
+const threadsRef = atom({ plugin: 'sidebar', key: 'threadsRef' } as const, null)
+const threads = atom({ plugin: 'sidebar', key: 'threads' } as const, null)
+const isThreadsFetching = atom({ plugin: 'sidebar', key: 'isThreadsFetching' } as const, false)
+const showResolved = atom({ plugin: 'sidebar', key: 'showResolved' } as const, false)
+
+// The PR conversation view: a second pane that takes the whole window, opened
+// by /pr-threads or the CI section's button; Escape closes it.
+const THREADS_PANE = 'pr-threads'
+const CMD_PR_THREADS = 'pr-threads'
+// A long comment is cut here; the rest is a press away on GitHub.
+const NOTE_MAX_LINES = 40
 
 // statusline-feed.sh rewrites its file whenever the status line updates.
 const FEED_POLL_MS = 2000
@@ -64,8 +86,9 @@ const FEED_POLL_MS = 2000
 // How often the CI refresh policy is checked; shouldFetch decides whether
 // that tick actually calls gh.
 const CI_TICK_MS = 15_000
-// Bindable in ~/.claude/keybindings.json as command:ci-refresh and
-// command:open-pr (README.md suggests ctrl+x r / ctrl+x o). Function keys
+// Bindable in ~/.claude/keybindings.json as command:ci-refresh,
+// command:open-pr and command:pr-threads (README.md suggests ctrl+x r,
+// ctrl+x o and ctrl+x c). Function keys
 // can't be bound: the keybinding matcher has no names for them.
 const CMD_CI_REFRESH = 'ci-refresh'
 const CMD_OPEN_PR = 'open-pr'
@@ -337,18 +360,111 @@ const openPrAction = async ($: EngineInterface) => {
     $.ui.toast(ciSummaryText(status))
     return
   }
-  // macOS has `open`; Linux desktops have `xdg-open`; Windows has rundll32's
-  // URL handler (explorer.exe opens it too, but exits 1 when it succeeds).
-  let isOpened = false
+  $.ui.toast((await openUrl($, pr.url)) ? `Opening PR #${pr.number}` : `Couldn't open ${pr.url}`)
+}
+
+// macOS has `open`; Linux desktops have `xdg-open`; Windows has rundll32's
+// URL handler (explorer.exe opens it too, but exits 1 when it succeeds).
+const openUrl = async ($: EngineInterface, url: string) => {
   for (const opener of [['open'], ['xdg-open'], ['rundll32', 'url.dll,FileProtocolHandler']]) {
     try {
-      isOpened = (await $.process.run([...opener, pr.url], { timeoutMs: 5000 })).exitCode === 0
+      if ((await $.process.run([...opener, url], { timeoutMs: 5000 })).exitCode === 0) return true
     } catch {
-      isOpened = false
+      // Not this platform's opener: try the next.
     }
-    if (isOpened) break
   }
-  $.ui.toast(isOpened ? `Opening PR #${pr.number}` : `Couldn't open ${pr.url}`)
+  return false
+}
+
+// ---- PR conversation view ---------------------------------------------
+
+// Which PR /pr-threads means: the branch's (from CI, fetched if need be), a
+// number in this repo, or one named in full. A string says why there's none.
+const resolveThreadsRef = async ($: EngineInterface, args: string): Promise<PrRef | string> => {
+  const target = parseTarget(args)
+  if (target === undefined) return `/${CMD_PR_THREADS} takes a PR number, owner/repo#number or a PR URL.`
+  if (target.kind === 'ref') return target.ref
+  if (target.kind === 'number') {
+    const ws = await read($, workspace)
+    if (ws === null || !ws.isGit) return 'Not in a git repo: give owner/repo#number or a PR URL.'
+    try {
+      const r = await gh($, ws.cwd, ['repo', 'view', '--json', 'nameWithOwner', '--jq', '.nameWithOwner'])
+      const [owner, repo] = r.stdout.trim().split('/')
+      if (r.exitCode !== 0 || owner === undefined || repo === undefined) {
+        return `Couldn't tell this repo's GitHub name: ${r.stderr.trim().split('\n')[0] ?? ''}`
+      }
+      return { owner, repo, number: target.number }
+    } catch (err) {
+      return err instanceof Error ? err.message : String(err)
+    }
+  }
+  let status = await read($, ci)
+  if (!status?.pr) status = await refreshCi($, true)
+  const ref = status?.pr ? refFromUrl(status.pr.url) : null
+  return ref ?? ciSummaryText(status)
+}
+
+const sameRef = (a: PrRef | null | undefined, b: PrRef | null | undefined) =>
+  a != null && b != null && a.owner === b.owner && a.repo === b.repo && a.number === b.number
+
+const refreshThreads = async ($: EngineInterface) => {
+  const ref = await read($, threadsRef)
+  if (ref === null || (await read($, isThreadsFetching))) return
+  await update($, isThreadsFetching, () => true)
+  try {
+    const cwd = (await read($, workspace))?.cwd ?? (await $.session.cwd())
+    const r = await gh($, cwd, threadsArgs(ref))
+    const fresh = r.exitCode === 0 ? parseConversation(r.stdout, ref, await $.clock.now()) : null
+    const error = fresh === null ? graphqlError(r.stdout, r.stderr) : undefined
+    await update($, threads, old => {
+      if (fresh !== null) return fresh
+      // Keep the last good fetch of this PR, marked; another PR's is no use.
+      return sameRef(old?.ref, ref) && old ? { ...old, error } : null
+    })
+    if (fresh === null) $.ui.toast(`PR #${ref.number} threads: ${error}`)
+  } catch (err) {
+    $.ui.toast(`PR #${ref.number} threads: ${err instanceof Error ? err.message : String(err)}`)
+  } finally {
+    await update($, isThreadsFetching, () => false)
+  }
+}
+
+const threadsTitle = (ref: PrRef) => `PR #${ref.number} conversation`
+
+// The sidebar's button can't open the view full window: the click hands the
+// sidebar the keys, and the terminal seats a pane full only when the prompt
+// holds them, so it docks as a tab. Typed at the prompt (or the chord) it
+// goes full, so the button puts the command in the prompt box instead.
+const conversationPress = async ($: EngineInterface) => {
+  const filled = await $.prompt.fill({ text: `/${CMD_PR_THREADS}` })
+  if (filled.isFilled) {
+    $.ui.toast(`Esc, then Enter, opens the PR conversation full window (or [Ctrl]+x c from the prompt)`, {
+      timeoutMs: 8000,
+    })
+    return
+  }
+  // No box to fill (a dialog is up): open it docked rather than not at all.
+  const problem = await openThreads($, '')
+  if (problem !== undefined) $.ui.toast(problem)
+}
+
+const openThreads = async ($: EngineInterface, args: string) => {
+  const ref = await resolveThreadsRef($, args)
+  if (typeof ref === 'string') return ref
+  if (!sameRef(await read($, threadsRef), ref)) {
+    await update($, threadsRef, () => ref)
+    await update($, threads, () => null)
+    await update($, showResolved, () => false)
+  }
+  const opened = await $.ui.open({
+    id: THREADS_PANE,
+    title: threadsTitle(ref),
+    placement: 'full',
+    focus: true,
+    closeOnEscape: true,
+  })
+  $.clock.after(0, () => void refreshThreads($))
+  return opened.isPlaced ? undefined : `PR conversation not placed: ${opened.reason}`
 }
 
 // ---- formatting ---------------------------------------------------------
@@ -448,6 +564,10 @@ export const register: Register = (on, options) => {
     // the refresh policy on every tick.
     await $.command.register({ name: CMD_CI_REFRESH, description: 'Refresh the sidebar CI status now (ctrl+x r)' })
     await $.command.register({ name: CMD_OPEN_PR, description: "Open this branch's PR in the browser (ctrl+x o)" })
+    await $.command.register({
+      name: CMD_PR_THREADS,
+      description: "Show the PR's review threads and people's comments, full window (ctrl+x c) [number | owner/repo#n | url]",
+    })
     $.clock.after(0, () => void refreshCi($, false))
     $.clock.every(CI_TICK_MS, () => void refreshCi($, false))
 
@@ -525,6 +645,12 @@ export const register: Register = (on, options) => {
     await openPrAction($)
 
     return {}
+  })
+
+  on('command.run', { command: CMD_PR_THREADS }, async ($, e) => {
+    const problem = await openThreads($, e.args)
+
+    return problem === undefined ? {} : { text: problem }
   })
 
   // A stray click on the pane's close mark (or its close key) keeps it open.
@@ -613,6 +739,152 @@ export const register: Register = (on, options) => {
     }
 
     return ran
+  })
+
+  // The PR conversation view, full window: a fixed header, then open threads
+  // in full, resolved ones as a line each (or in full, toggled), then the
+  // people's top-level comments, all in one scroller.
+  on('ui.render', { component: 'Pane', requestId: THREADS_PANE }, async ($, e) => {
+    const { Box, Button, Text } = $.ui.resolve(e)
+    const [ref, convo, isFetching, isResolvedShown, at] = await Promise.all([
+      read($, threadsRef),
+      read($, threads),
+      read($, isThreadsFetching),
+      read($, showResolved),
+      read($, now),
+    ])
+    if (ref === null) return <Text dimColor>/{CMD_PR_THREADS} picks a PR.</Text>
+
+    const Heading = ({ color, children }: { color: string; children: string }) => (
+      <Text bold color={color}>── {children} ──</Text>
+    )
+
+    const Note = ({ note }: { note: PrNote }) => {
+      const { lines, more } = clipLines(note.body, NOTE_MAX_LINES)
+      return (
+        <Box flexDirection="column" paddingLeft={2}>
+          <Text>
+            <Text bold color="cyan">{note.author}</Text>
+            <Text dimColor> {fmtAgo(note.createdAt, at)}</Text>
+          </Text>
+          <Box flexDirection="column" paddingLeft={2}>
+            {lines.length === 0 ? <Text dimColor>(no text)</Text> : <Text wrap="wrap">{lines.join('\n')}</Text>}
+            {more > 0 && <Text dimColor>… {more} more lines on GitHub</Text>}
+          </Box>
+        </Box>
+      )
+    }
+
+    const OpenLink = ({ id, url }: { id: string; url: string }) => (
+      <Button key={id} label="open" dimColor onPress={() => void openUrl($, url)} />
+    )
+
+    const ThreadFull = ({ t, i }: { t: PrThread; i: number }) => (
+      <Box flexDirection="column" marginTop={1}>
+        <Box flexDirection="row" gap={1}>
+          <Text bold color={t.isResolved ? 'green' : 'yellow'} wrap="truncate-start">
+            {t.isResolved ? '✓' : '●'} {threadPlace(t)}
+          </Text>
+          {t.isOutdated && <Text dimColor>(outdated)</Text>}
+          <OpenLink id={`thread-${i}`} url={t.url} />
+        </Box>
+        {t.comments.map(c => <Note note={c} />)}
+        {t.moreComments > 0 && <Text dimColor>  … {t.moreComments} more replies on GitHub</Text>}
+      </Box>
+    )
+
+    const ThreadLine = ({ t }: { t: PrThread }) => {
+      const head = t.comments[0]
+      return (
+        <Text wrap="truncate-end">
+          <Text color="green">✓ </Text>
+          {threadPlace(t)}
+          {head !== undefined && <Text dimColor>  {head.author}: {firstLine(head.body)}</Text>}
+        </Text>
+      )
+    }
+
+    const header = (
+      <Box flexDirection="column">
+        <Text bold wrap="truncate-end">
+          <Text dimColor>{ref.owner}/{ref.repo} #{ref.number}</Text> {convo?.title ?? ''}
+        </Text>
+        <Box flexDirection="row" flexWrap="wrap" columnGap={1}>
+          <Button key="threads-refresh" label="refresh" hotkey="r" onPress={() => void refreshThreads($)} />
+          <Button
+            key="threads-resolved"
+            label={isResolvedShown ? 'collapse resolved' : 'expand resolved'}
+            hotkey="e"
+            onPress={() => void update($, showResolved, v => !v)}
+          />
+          <Button
+            key="threads-open-pr"
+            label="open PR"
+            hotkey="o"
+            onPress={() => void openUrl($, convo?.url || `https://github.com/${ref.owner}/${ref.repo}/pull/${ref.number}`)}
+          />
+          <Button key="threads-close" label="close" hotkey="q" onPress={() => void $.ui.close({ id: THREADS_PANE })} />
+        </Box>
+        <Text dimColor>
+          {isFetching ? 'fetching…' : convo === null ? '' : `fetched ${fmtAgo(new Date(convo.fetchedAt).toISOString(), at)}`}
+          {'  '}r refresh · e expand resolved · o open PR · q or Esc close
+        </Text>
+        {convo?.error !== undefined && <Text color="red" wrap="wrap">! {convo.error}</Text>}
+      </Box>
+    )
+
+    if (convo === null) {
+      return (
+        <Box flexDirection="column">
+          {header}
+          <Text dimColor>{isFetching ? 'Fetching review threads and comments…' : 'Nothing fetched yet: press refresh.'}</Text>
+        </Box>
+      )
+    }
+
+    const open = convo.threads.filter(t => !t.isResolved)
+    const resolved = convo.threads.filter(t => t.isResolved)
+    const hidden = convo.hiddenComments
+    const counts = [
+      `${open.length} open thread${open.length === 1 ? '' : 's'}`,
+      `${resolved.length} resolved`,
+      `${convo.comments.length} comment${convo.comments.length === 1 ? '' : 's'}`,
+      ...(hidden > 0 ? [`${hidden} automated hidden`] : []),
+    ].join(' · ')
+
+    return (
+      <Box flexDirection="column">
+        {header}
+        <Text dimColor>{counts}</Text>
+        <Box flexDirection="column" overflowY="scroll" paddingRight={3}>
+          <Heading color="yellow">{`Open threads (${open.length})`}</Heading>
+          {open.length === 0 && <Text dimColor>No open review threads.</Text>}
+          {open.map((t, i) => <ThreadFull t={t} i={i} />)}
+
+          <Text> </Text>
+          <Heading color="green">{`Resolved (${resolved.length})`}</Heading>
+          {resolved.length === 0 && <Text dimColor>None.</Text>}
+          {isResolvedShown
+            ? resolved.map((t, i) => <ThreadFull t={t} i={open.length + i} />)
+            : resolved.map(t => <ThreadLine t={t} />)}
+          {convo.moreThreads > 0 && <Text dimColor>… {convo.moreThreads} more threads on GitHub</Text>}
+
+          <Text> </Text>
+          <Heading color="blue">{`Comments (${convo.comments.length})`}</Heading>
+          {convo.olderComments > 0 && <Text dimColor>… {convo.olderComments} older comments not fetched</Text>}
+          {convo.comments.length === 0 && <Text dimColor>No comments from people.</Text>}
+          {convo.comments.map((c, i) => (
+            <Box flexDirection="column" marginTop={1}>
+              <Box flexDirection="row" gap={1}>
+                <Text bold color="blue">◆</Text>
+                <OpenLink id={`comment-${i}`} url={c.url} />
+              </Box>
+              <Note note={c} />
+            </Box>
+          ))}
+        </Box>
+      </Box>
+    )
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
@@ -747,8 +1019,15 @@ export const register: Register = (on, options) => {
             <Button key="open-pr" label="open PR" onPress={() => void openPrAction($)} />
           </Box>
           <Box flexDirection="row">
-            <Text dimColor>^X r refresh  ^X o open PR</Text>
+            <Button
+              key="pr-threads"
+              label="conversation"
+              onPress={() => void conversationPress($)}
+            />
           </Box>
+          <Text dimColor>[Ctrl]+x r - refresh</Text>
+          <Text dimColor>[Ctrl]+x o - open PR</Text>
+          <Text dimColor>[Ctrl]+x c - conversation</Text>
         </Box>
       )
     }

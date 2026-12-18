@@ -64,6 +64,45 @@ export type CiStatus = {
   error?: string
 }
 
+// A PR on GitHub, by owner, repo and number.
+export type PrRef = { owner: string; repo: string; number: number }
+
+// One comment, in a review thread or on the conversation tab. `isBot` is a
+// bot account or a body that opens with an HTML marker (tooling's own).
+export type PrNote = { author: string; isBot: boolean; createdAt: string; body: string; url: string }
+
+export type PrThread = {
+  path: string
+  // Absent for a comment on a whole file.
+  line?: number
+  isResolved: boolean
+  isOutdated: boolean
+  // The thread's first comment, where it opens on GitHub.
+  url: string
+  comments: PrNote[]
+  // Replies past the first 100.
+  moreComments: number
+}
+
+// The PR conversation view: review threads, unresolved first, and the
+// people's top-level comments, bots and marked comments left out.
+export type PrConversation = {
+  ref: PrRef
+  title: string
+  url: string
+  threads: PrThread[]
+  comments: PrNote[]
+  // Automated top-level comments left out.
+  hiddenComments: number
+  // Top-level comments older than the newest 100, not fetched.
+  olderComments: number
+  // Review threads past the first 100, not fetched.
+  moreThreads: number
+  fetchedAt: number
+  // Set when the last fetch failed; the rest is the last good one.
+  error?: string
+}
+
 export type Workspace = {
   sessionId: string
   model: string
@@ -104,6 +143,12 @@ declare module 'claude-code' {
       gbpRate: GbpRate | null
       // The GBP rate (£) setting, once changed in /config this session.
       gbpChange: boolean | null
+      // The PR conversation view: which PR, what was fetched, whether a fetch
+      // is running and whether resolved threads are drawn in full.
+      threadsRef: PrRef | null
+      threads: PrConversation | null
+      isThreadsFetching: boolean
+      showResolved: boolean
       now: number
     }
   }

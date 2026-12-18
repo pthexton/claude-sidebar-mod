@@ -54,17 +54,18 @@ test('/pr-threads opens full, fetches and draws open threads, resolved as one li
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: /1 open thread · 1 resolved · 1 comment · 2 automated hidden/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /env_redaction\.rs:254/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /Is this path covered on Linux\?/ })).toBeDefined()
+  // Comment bodies are drawn as markdown, as Claude's replies are.
+  expect(await ui.find({ type: 'Markdown', text: /Is this path covered on Linux\?/ })).toBeDefined()
   // Resolved: one line, its replies not drawn until expanded.
   expect(await ui.find({ type: 'Text', text: /url_userinfo\.rs:41\s+copilot-pull-request-reviewer: Splitting/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /^Fixed$/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Markdown', text: /^Fixed$/ })).toBeUndefined()
   // The bot's and the marked comment are left out.
-  expect(await ui.find({ type: 'Text', text: /Preview eligibility/ })).toBeUndefined()
-  expect(await ui.find({ type: 'Text', text: /Converted to draft/ })).toBeUndefined()
-  expect(await ui.find({ type: 'Text', text: /QA review of #8548/ })).toBeDefined()
+  expect(await ui.find({ type: 'Markdown', text: /Preview eligibility/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Markdown', text: /Converted to draft/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Markdown', text: /QA review of #8548/ })).toBeDefined()
 
   await ui.press({ key: 'threads-resolved' })
-  expect(await ui.find({ type: 'Text', text: /^Fixed$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Markdown', text: /^Fixed$/ })).toBeDefined()
   await ui.unmount()
 })
 

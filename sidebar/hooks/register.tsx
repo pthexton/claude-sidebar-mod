@@ -745,7 +745,7 @@ export const register: Register = (on, options) => {
   // in full, resolved ones as a line each (or in full, toggled), then the
   // people's top-level comments, all in one scroller.
   on('ui.render', { component: 'Pane', requestId: THREADS_PANE }, async ($, e) => {
-    const { Box, Button, Text } = $.ui.resolve(e)
+    const { Box, Button, Markdown, Text } = $.ui.resolve(e)
     const [ref, convo, isFetching, isResolvedShown, at] = await Promise.all([
       read($, threadsRef),
       read($, threads),
@@ -768,7 +768,7 @@ export const register: Register = (on, options) => {
             <Text dimColor> {fmtAgo(note.createdAt, at)}</Text>
           </Text>
           <Box flexDirection="column" paddingLeft={2}>
-            {lines.length === 0 ? <Text dimColor>(no text)</Text> : <Text wrap="wrap">{lines.join('\n')}</Text>}
+            {lines.length === 0 ? <Text dimColor>(no text)</Text> : <Markdown text={lines.join('\n')} />}
             {more > 0 && <Text dimColor>… {more} more lines on GitHub</Text>}
           </Box>
         </Box>

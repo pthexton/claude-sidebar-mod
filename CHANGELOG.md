@@ -18,6 +18,10 @@ Notable changes to the plugins in this marketplace, newest first. Each plugin ha
 
 ## sidebar
 
+### 0.7.1 (2026-12-18)
+
+- The PR conversation view draws comment bodies as markdown, the way Claude's replies are drawn: headings, bold, lists and code show formatted instead of as `**` and `#`. The HTML tags GitHub comments use for layout (`<sub>`, `<details>` and the like) are dropped and their text kept, and a resolved thread's one-line summary loses its heading and emphasis marks.
+
 ### 0.7.0 (2026-12-17)
 
 - `/pr-threads` (bind `ctrl+x c` to `command:pr-threads`) opens the PR's conversation in the whole window: open review threads in full, resolved ones as one line each (`e` expands them), then top-level comments from people. Bot accounts and comments that start with an HTML marker (`<!-- draft-loop -->` and the like, posted by tooling under your account) are left out and counted, and deployment events never show. `r` refreshes, `o` opens the PR, each thread and comment has an **open** button, and Escape or `q` closes the view. `/pr-threads 123`, `owner/repo#123` or a PR URL shows another PR.

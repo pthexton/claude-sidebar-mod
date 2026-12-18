@@ -65,10 +65,15 @@ export const parseTarget = (args: string): ThreadsTarget | undefined => {
 export const isAutomated = (login: string, typename: string | undefined, body: string) =>
   typename === 'Bot' || login.endsWith('[bot]') || body.trimStart().startsWith('<!--')
 
-// Markdown as typed, less HTML comments and runs of blank lines.
+// The HTML tags GitHub comments use for layout; their text is kept. The
+// view draws markdown, which would show the tags themselves as text.
+const LAYOUT_TAGS = /<\/?(?:sub|sup|details|summary|br|p|div|span|kbd)\b[^>]*>/gi
+
+// Markdown as typed, less HTML comments, layout tags and runs of blank lines.
 export const cleanBody = (body: string) =>
   body
     .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(LAYOUT_TAGS, '')
     .replace(/\r\n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
@@ -164,7 +169,13 @@ export const clipLines = (body: string, max: number) => {
   return { lines: lines.slice(0, max), more: Math.max(0, lines.length - max) }
 }
 
-export const firstLine = (body: string) => body.split('\n').find(l => l.trim() !== '')?.trim() ?? ''
+// A body's first line as plain words, for a one-line summary: no heading,
+// quote or list marks, emphasis or code ticks.
+export const firstLine = (body: string) =>
+  (body.split('\n').find(l => l.trim() !== '') ?? '')
+    .trim()
+    .replace(/^(?:[#>]+|[-*+]|\d+\.)\s+/, '')
+    .replace(/\*\*|__|`/g, '')
 
 // "just now", "5m ago", "3h ago", "2d ago", "6w ago".
 export const fmtAgo = (iso: string, now: number) => {

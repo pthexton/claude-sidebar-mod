@@ -1,0 +1,4 @@
+#!/bin/bash
+# tmux on a private socket with no user config, for driving Claude Code.
+# Every script here goes through it, so the person's own tmux is never touched.
+exec tmux -L ccdemo -f /dev/null "$@"

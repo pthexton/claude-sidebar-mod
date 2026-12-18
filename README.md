@@ -40,6 +40,39 @@ The sidebar only docks beside the transcript in the **fullscreen** layout. Add t
 
 (or run `/tui` and pick fullscreen). The pane opens by itself at 144 terminal columns or wider. Below that, run `/sidebar` to open it (from 110 columns). Drag its edge to resize it; Claude Code remembers the width.
 
+## Key bindings
+
+The CI section's help lines suggest three chords:
+
+| Chord | Command | Does |
+|---|---|---|
+| `ctrl+x r` | `/ci-refresh` | re-checks the PR's CI now |
+| `ctrl+x o` | `/open-pr` | opens the branch's PR in the browser |
+| `ctrl+x c` | `/pr-threads` | opens the [PR conversation](#pr-conversation) in the whole window |
+
+**A mod can't bind keys itself**, so the chords do nothing until you add them. Claude Code lets a plugin register slash commands, but key bindings belong to you, in `~/.claude/keybindings.json`. The commands work without any binding: type `/ci-refresh`, `/open-pr` or `/pr-threads` at the prompt.
+
+If you have no `~/.claude/keybindings.json`, create it with:
+
+```json
+{
+  "bindings": [
+    {
+      "context": "Chat",
+      "bindings": {
+        "ctrl+x r": "command:ci-refresh",
+        "ctrl+x o": "command:open-pr",
+        "ctrl+x c": "command:pr-threads"
+      }
+    }
+  ]
+}
+```
+
+If you have one already, add the three lines to the `bindings` of its `"context": "Chat"` entry, or add the whole `Chat` entry to its `bindings` list if there isn't one. Any other chord works too: keep the `command:` names and change the keys. The sidebar's help lines always show the `ctrl+x` chords, whatever you bind.
+
+Claude Code can't bind function keys. To use F5 / F6 anyway, have your terminal send the chords: in Ghostty, `keybind = f5=text:\x18r` and `keybind = f6=text:\x18o`; in macOS Terminal, Settings > Profiles > Keyboard, Send Text `\030r` and `\030o`.
+
 ## Sections, and what each needs
 
 | Section | Shows | Needs |
@@ -47,7 +80,7 @@ The sidebar only docks beside the transcript in the **fullscreen** layout. Add t
 | Model | model, context bar, 5h / 7d rate-limit bars (subscriptions only), prompt-cache chip | nothing; see the two optional extras below for a fuller cache chip |
 | Session | cost, elapsed time, API time, effort, session id with a copy button | nothing |
 | Workspace | repo (and `(wt)` in a worktree), cwd, project root, branch, added dirs | `git` on `PATH`; added dirs need the status line feed |
-| CI | the branch's PR, check counts, merge conflicts with the base (in red, with a toast when they first appear), failing and pending checks, refresh and open-PR buttons. Re-checked every 5 minutes once CI has finished, since the base can move on | [`gh`](https://cli.github.com/), signed in (`gh auth login`). Hidden when there's no PR or `gh` can't answer |
+| CI | the branch's PR, check counts, merge conflicts with the base (in red, with a toast when they first appear), failing and pending checks, refresh, open-PR and conversation buttons ([chords](#key-bindings) need binding). Re-checked every 5 minutes once CI has finished, since the base can move on | [`gh`](https://cli.github.com/), signed in (`gh auth login`). Hidden when there's no PR or `gh` can't answer |
 | Tasks | Claude's own task list (`TodoWrite`, `TaskCreate`, `TaskUpdate`) for the main conversation | nothing |
 | Cost | the billing discount in use, the session cost at list price, and where to change the discount; with [£ shown](#pounds-), the exchange rate in use. Hidden when the discount is 0 and £ is off | nothing |
 
@@ -67,7 +100,7 @@ Commands: `/sidebar` shows or hides the pane (its close mark ignores clicks, so 
 
 ### PR conversation
 
-On a busy PR, GitHub's conversation tab hides the real discussion between deployment events and bot comments, behind "Load more" links. `/pr-threads` (or `ctrl+x c` with the [chord bound](#keys-for-ci)) fetches the PR's review threads and top-level comments with one `gh api graphql` call and shows them in the whole window:
+On a busy PR, GitHub's conversation tab hides the real discussion between deployment events and bot comments, behind "Load more" links. `/pr-threads` (or `ctrl+x c` with the [chord bound](#key-bindings)) fetches the PR's review threads and top-level comments with one `gh api graphql` call and shows them in the whole window:
 
 - open review threads first, in full, with their file and line and every reply
 - resolved threads as one line each; `e` expands them
@@ -131,29 +164,6 @@ claude-haiku-4-5	1	1.25	2	0.1	5
 - `cache_read` and `output` aren't used yet, but keep the columns in that order.
 
 Take the figures from [Anthropic's pricing page](https://platform.claude.com/docs/en/about-claude/pricing), and update them when prices change.
-
-### Keys for CI
-
-Claude Code can't bind function keys, but it can bind chords to the CI commands. In `~/.claude/keybindings.json`:
-
-```json
-{
-  "bindings": [
-    {
-      "context": "Chat",
-      "bindings": {
-        "ctrl+x r": "command:ci-refresh",
-        "ctrl+x o": "command:open-pr",
-        "ctrl+x c": "command:pr-threads"
-      }
-    }
-  ]
-}
-```
-
-The CI section lists them, one to a line: `[Ctrl]+x r - refresh`, `[Ctrl]+x o - open PR`, `[Ctrl]+x c - conversation`.
-
-To use F5 / F6 anyway, have your terminal send those chords: in Ghostty, `keybind = f5=text:\x18r` and `keybind = f6=text:\x18o`; in macOS Terminal, Settings > Profiles > Keyboard, Send Text `\030r` and `\030o`.
 
 ## PR overview
 

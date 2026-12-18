@@ -767,7 +767,11 @@ export const register: Register = (on, options) => {
             <Text bold color="cyan">{note.author}</Text>
             <Text dimColor> {fmtAgo(note.createdAt, at)}</Text>
           </Text>
-          <Box flexDirection="column" paddingLeft={2}>
+          {/* The body sits level with its author, not indented under it:
+              Markdown sizes a wide table from the pane's width, whatever box
+              holds it, so a table indented further than this runs into the
+              scroller's gutter and its right edge wraps. */}
+          <Box flexDirection="column">
             {lines.length === 0 ? <Text dimColor>(no text)</Text> : <Markdown text={lines.join('\n')} />}
             {more > 0 && <Text dimColor>… {more} more lines on GitHub</Text>}
           </Box>

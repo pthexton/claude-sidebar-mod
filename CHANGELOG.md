@@ -18,6 +18,10 @@ Notable changes to the plugins in this marketplace, newest first. Each plugin ha
 
 ## sidebar
 
+### 0.7.2 (2026-12-18)
+
+- A wide markdown table in a PR conversation comment (a review ledger, say) no longer wraps its right edge onto the next line. Comment bodies now sit level with their author's name rather than indented under it, which leaves a table the room it is laid out for.
+
 ### 0.7.1 (2026-12-18)
 
 - The PR conversation view draws comment bodies as markdown, the way Claude's replies are drawn: headings, bold, lists and code show formatted instead of as `**` and `#`. The HTML tags GitHub comments use for layout (`<sub>`, `<details>` and the like) are dropped and their text kept, and a resolved thread's one-line summary loses its heading and emphasis marks.

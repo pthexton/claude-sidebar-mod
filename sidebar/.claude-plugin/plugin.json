@@ -1,6 +1,6 @@
 {
   "name": "sidebar",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "description": "Docked session sidebar: model, usage, session, workspace, CI, tasks and PR conversation",
   "types": "./types/index.d.ts",
   "userConfig": {

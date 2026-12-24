@@ -18,6 +18,10 @@ Notable changes to the plugins in this marketplace, newest first. Each plugin ha
 
 ## sidebar
 
+### 0.8.0 (2026-12-24)
+
+- Clicking a task in the Tasks section adds its name, in quotes, to the prompt you're typing, at the cursor. Press Escape to go back to the prompt and carry on typing.
+
 ### 0.7.2 (2026-12-18)
 
 - A wide markdown table in a PR conversation comment (a review ledger, say) no longer wraps its right edge onto the next line. Comment bodies now sit level with their author's name rather than indented under it, which leaves a table the room it is laid out for.

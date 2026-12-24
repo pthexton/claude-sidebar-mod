@@ -81,7 +81,7 @@ Claude Code can't bind function keys. To use F5 / F6 anyway, have your terminal 
 | Session | cost, elapsed time, API time, effort, session id with a copy button | nothing |
 | Workspace | repo (and `(wt)` in a worktree), cwd, project root, branch, added dirs | `git` on `PATH`; added dirs need the status line feed |
 | CI | the branch's PR, check counts, merge conflicts with the base (in red, with a toast when they first appear), failing and pending checks, refresh, open-PR and conversation buttons ([chords](#key-bindings) need binding). Re-checked every 5 minutes once CI has finished, since the base can move on | [`gh`](https://cli.github.com/), signed in (`gh auth login`). Hidden when there's no PR or `gh` can't answer |
-| Tasks | Claude's own task list (`TodoWrite`, `TaskCreate`, `TaskUpdate`) for the main conversation | nothing |
+| Tasks | Claude's own task list (`TodoWrite`, `TaskCreate`, `TaskUpdate`) for the main conversation. Click a task to add its name to the prompt you're typing, then Escape to carry on | nothing |
 | Cost | the billing discount in use, the session cost at list price, and where to change the discount; with [£ shown](#pounds-), the exchange rate in use. Hidden when the discount is 0 and £ is off | nothing |
 
 ## Billing discount

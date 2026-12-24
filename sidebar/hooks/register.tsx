@@ -28,6 +28,7 @@ import {
   isTaskDim,
   taskColor,
   taskIcon,
+  taskMention,
 } from './tasks'
 import {
   clipLines,
@@ -446,6 +447,13 @@ const conversationPress = async ($: EngineInterface) => {
   // No box to fill (a dialog is up): open it docked rather than not at all.
   const problem = await openThreads($, '')
   if (problem !== undefined) $.ui.toast(problem)
+}
+
+// The click leaves the keys with the sidebar, hence the Esc hint.
+const taskPress = async ($: EngineInterface, title: string) => {
+  const text = taskMention(title, await $.prompt.read())
+  const { isFilled } = await $.prompt.fill({ text, mode: 'insert' })
+  $.ui.toast(isFilled ? 'Task added to your prompt. Esc to carry on typing' : "Couldn't add the task: no prompt box is free")
 }
 
 const openThreads = async ($: EngineInterface, args: string) => {
@@ -970,10 +978,15 @@ export const register: Register = (on, options) => {
       )
     }
 
-    const taskRow = (t: TaskLine) => (
-      <Text wrap="truncate-end" color={taskColor(t.status)} dimColor={isTaskDim(t.status)}>
-        {taskIcon(t.status)} {t.title}
-      </Text>
+    // A Button around a Box, so a long title is cut to the pane, not wrapped.
+    const taskRow = (list: string) => (t: TaskLine) => (
+      <Button key={`${list}-task-${t.id}`} plain onPress={() => taskPress($, t.title)}>
+        <Box>
+          <Text wrap="truncate-end" color={taskColor(t.status)} dimColor={isTaskDim(t.status)}>
+            {taskIcon(t.status)} {t.title}
+          </Text>
+        </Box>
+      </Button>
     )
 
     const checkRow = (c: CiCheck) => (
@@ -1136,7 +1149,7 @@ export const register: Register = (on, options) => {
           <Box flexDirection="column">
             <Text> </Text>
             <Heading color="cyan">Tasks</Heading>
-            {claude.map(taskRow)}
+            {claude.map(taskRow('claude'))}
           </Box>
         )}
 

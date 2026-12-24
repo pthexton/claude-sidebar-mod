@@ -31,3 +31,12 @@ export const taskColor = (status: string) =>
   ({ in_progress: 'green', blocked: 'red' })[status]
 
 export const isTaskDim = (status: string) => status === 'completed' || status === 'cancelled'
+
+// A task's name as it goes into the draft at the cursor: quoted, so Claude can
+// tell where it ends, and spaced from the words on either side.
+export const taskMention = (title: string, box: { text: string; cursor: number }) => {
+  const before = box.text.slice(0, box.cursor)
+  const lead = before === '' || /\s$/.test(before) ? '' : ' '
+  const trail = /^\s/.test(box.text.slice(box.cursor)) ? '' : ' '
+  return `${lead}"${title.trim().replace(/\s+/g, ' ')}"${trail}`
+}
